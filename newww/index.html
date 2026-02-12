@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>LifeTwin AI — MVP (Single File)</title>
+
+  <!-- Tailwind (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js (CDN) -->
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/three@0.160.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    :root{
+      --bg1:#060B12; --bg2:#0B1220;
+      --glass: rgba(255,255,255,0.08);
+      --glass2: rgba(255,255,255,0.06);
+      --stroke: rgba(255,255,255,0.12);
+      --text: rgba(255,255,255,0.88);
+      --muted: rgba(255,255,255,0.65);
+    }
+    body{
+      background: radial-gradient(1200px 700px at 20% 10%, #12264d 0%, rgba(18,38,77,0) 55%),
+                  radial-gradient(900px 650px at 80% 20%, #2a144f 0%, rgba(42,20,79,0) 55%),
+                  linear-gradient(180deg, var(--bg1), var(--bg2));
+      color: var(--text);
+      overflow-x:hidden;
+    }
+    .glass{
+      background: var(--glass);
+      border: 1px solid var(--stroke);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 18px 40px rgba(0,0,0,0.35);
+      border-radius: 18px;
+    }
+    .glass2{
+      background: var(--glass2);
+      border: 1px solid var(--stroke);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-radius: 14px;
+    }
+    .btn{
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.08);
+      transition: transform .12s ease, background .12s ease;
+    }
+    .btn:hover{ transform: translateY(-1px); background: rgba(255,255,255,0.12); }
+    .btn:active{ transform: translateY(0px); }
+    .pill{
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.06);
+    }
+    .range{
+      accent-color: #fff;
+    }
+    #threeWrap { position: relative; width:100%; height: 520px; border-radius:18px; overflow:hidden; }
+    #threeCanvas { width:100%; height:100%; display:block; }
+    .badge{
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.06);
+    }
+    .tiny { font-size: 12px; color: var(--muted); }
+    .kpi{
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.06);
+      border-radius: 14px;
+      padding: 12px;
+    }
+  </style>
+</head>
+
+<body class="min-h-screen">
+  <!-- Top bar -->
+  <header class="max-w-7xl mx-auto px-4 pt-6">
+    <div class="glass px-5 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-start gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center">
+          <span class="text-xl">🧠</span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-xl md:text-2xl font-semibold">LifeTwin AI — MVP</h1>
+            <span class="badge" id="buildBadge">Offline / LocalStorage</span>
+          </div>
+          <p class="tiny mt-1">3D hayot xaritasi + check-in + “AI-style” reja + ovozli input (barchasi 1 ta HTML faylda).</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button class="btn px-4 py-2 rounded-xl text-sm" id="btnReset">Reset data</button>
+        <button class="btn px-4 py-2 rounded-xl text-sm" id="btnExport">Export JSON</button>
+        <button class="btn px-4 py-2 rounded-xl text-sm" id="btnImport">Import JSON</button>
+        <input type="file" id="importFile" accept="application/json" class="hidden" />
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 pb-12 mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <!-- Left: 3D Map -->
+    <section class="lg:col-span-7">
+      <div class="glass p-4">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+          <div>
+            <h2 class="text-lg font-semibold">3D Life Map</h2>
+            <p class="tiny">Blok balandligi — sizning “score”ingiz. Blokni bosing → panel ochiladi.</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="pill px-3 py-1 rounded-full text-xs">🖱️ Drag: rotate</span>
+            <span class="pill px-3 py-1 rounded-full text-xs">🔎 Scroll: zoom</span>
+            <span class="pill px-3 py-1 rounded-full text-xs">👆 Click: select</span>
+          </div>
+        </div>
+
+        <div id="threeWrap" class="glass2">
+          <canvas id="threeCanvas"></canvas>
+
+          <!-- Overlay info -->
+          <div class="absolute top-3 left-3 glass2 px-3 py-2">
+            <div class="text-sm font-semibold" id="selectedTitle">Select a zone</div>
+            <div class="tiny" id="selectedHint">Work / Health / Learning / Finance</div>
+          </div>
+
+          <div class="absolute top-3 right-3 glass2 px-3 py-2">
+            <div class="tiny">Today</div>
+            <div class="text-sm font-semibold" id="todayLabel">—</div>
+          </div>
+
+          <div class="absolute bottom-3 left-3 right-3">
+            <div class="glass2 px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="badge" id="kpiStress">Stress: —</span>
+                <span class="badge" id="kpiEnergy">Energy: —</span>
+                <span class="badge" id="kpiMood">Mood: —</span>
+              </div>
+              <div class="tiny" id="aiNudge">AI: Bugun check-in qiling, keyin reja generatsiya qilamiz.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4" id="areaKpis"></div>
+      </div>
+
+      <div class="glass p-4 mt-5">
+        <h3 class="text-base font-semibold">Weekly trend (so‘nggi 7 check-in)</h3>
+        <p class="tiny mb-3">Bu MVP trendni oddiy hisoblaydi (real ML emas), lekin ishlaydi.</p>
+        <div class="glass2 p-3">
+          <canvas id="trendCanvas" width="900" height="220" class="w-full rounded-xl"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Controls -->
+    <aside class="lg:col-span-5 space-y-5">
+      <!-- Onboarding / Scores -->
+      <div class="glass p-4">
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h2 class="text-lg font-semibold">Setup: Life Scores</h2>
+            <p class="tiny">0–100 oralig‘ida. Har o‘zgartirish 3D’ni darhol yangilaydi.</p>
+          </div>
+          <span class="badge" id="profileNameBadge">User: Ahror</span>
+        </div>
+
+        <div class="mt-4 space-y-3" id="scoreSliders"></div>
+
+        <div class="mt-4 flex gap-2 flex-wrap">
+          <button class="btn px-4 py-2 rounded-xl text-sm" id="btnAutoBalance">Auto-balance</button>
+          <button class="btn px-4 py-2 rounded-xl text-sm" id="btnSaveScores">Save</button>
+        </div>
+      </div>
+
+      <!-- Daily Check-in -->
+      <div class="glass p-4">
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h2 class="text-lg font-semibold">Today Check-in</h2>
+            <p class="tiny">Mood / Energy / Stress va qisqa izoh.</p>
+          </div>
+          <div class="flex gap-2">
+            <button class="btn px-3 py-2 rounded-xl text-sm" id="btnVoice">🎙 Voice</button>
+            <button class="btn px-3 py-2 rounded-xl text-sm" id="btnSaveCheckin">Save</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
+          <div class="kpi">
+            <div class="text-sm font-semibold">Mood</div>
+            <div class="tiny">1–10</div>
+            <input class="range w-full mt-2" type="range" min="1" max="10" step="1" id="moodRange" />
+            <div class="text-sm mt-1" id="moodVal">—</div>
+          </div>
+          <div class="kpi">
+            <div class="text-sm font-semibold">Energy</div>
+            <div class="tiny">1–10</div>
+            <input class="range w-full mt-2" type="range" min="1" max="10" step="1" id="energyRange" />
+            <div class="text-sm mt-1" id="energyVal">—</div>
+          </div>
+          <div class="kpi">
+            <div class="text-sm font-semibold">Stress</div>
+            <div class="tiny">1–10</div>
+            <input class="range w-full mt-2" type="range" min="1" max="10" step="1" id="stressRange" />
+            <div class="text-sm mt-1" id="stressVal">—</div>
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <label class="tiny">Note (yoki voice orqali ayting)</label>
+          <textarea id="noteInput" class="w-full mt-1 px-3 py-2 rounded-xl bg-white/5 border border-white/15 outline-none focus:border-white/30"
+            rows="3" placeholder="Masalan: Bugun boshim biroz og‘riyapti, lekin motivatsiya bor..."></textarea>
+          <div class="tiny mt-2" id="voiceStatus">Voice: off</div>
+        </div>
+      </div>
+
+      <!-- AI Plan -->
+      <div class="glass p-4">
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h2 class="text-lg font-semibold">AI Daily Plan</h2>
+            <p class="tiny">Bu MVP offline “AI-like” generator. Keyin xohlasangiz real AI API qo‘shamiz.</p>
+          </div>
+          <button class="btn px-4 py-2 rounded-xl text-sm" id="btnGeneratePlan">⚡ Generate</button>
+        </div>
+
+        <div class="mt-4 glass2 p-3">
+          <div class="text-sm font-semibold">Summary</div>
+          <div class="tiny mt-1" id="planSummary">Hali reja yo‘q. Generate bosing.</div>
+        </div>
+
+        <div class="mt-3 space-y-2" id="planItems"></div>
+
+        <div class="mt-4 flex gap-2 flex-wrap">
+          <button class="btn px-4 py-2 rounded-xl text-sm" id="btnClearPlan">Clear plan</button>
+          <button class="btn px-4 py-2 rounded-xl text-sm" id="btnAddMemory">Save to memory</button>
+        </div>
+
+        <div class="mt-4 glass2 p-3">
+          <div class="text-sm font-semibold">Prediction (Lite)</div>
+          <div class="tiny mt-1" id="predictionText">So‘nggi check-inlar asosida mini prognoz shu yerda chiqadi.</div>
+        </div>
+      </div>
+
+      <!-- Memory -->
+      <div class="glass p-4">
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h2 class="text-lg font-semibold">Memory (Last 10)</h2>
+            <p class="tiny">Keyin real vector search qo‘shamiz. Hozir local “memory log”.</p>
+          </div>
+          <button class="btn px-4 py-2 rounded-xl text-sm" id="btnClearMemory">Clear</button>
+        </div>
+        <div class="mt-3 space-y-2" id="memoryList"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    /***********************
+     * Utilities / Storage
+     ***********************/
+    const LS_KEY = "lifetwin_mvp_v1";
+
+    const todayISO = () => {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth()+1).padStart(2,"0");
+      const day = String(d.getDate()).padStart(2,"0");
+      return `${y}-${m}-${day}`;
+    };
+
+    const defaultState = () => ({
+      profile: { name: "Ahror" },
+      lifeAreas: {
+        WORK:   { score: 55, goal: "Deep work 60 min/day" },
+        HEALTH: { score: 50, goal: "Walk 20 min/day" },
+        LEARNING:{score: 45, goal: "Study 25 min/day" },
+        FINANCE:{ score: 52, goal: "Save small daily" },
+      },
+      checkIns: [],  // {date, mood, energy, stress, note}
+      planByDate: {},// { [date]: {summary, items:[{title,areaType,minutes,priority,done}]} }
+      memory: []     // {ts, text, kind}
+    });
+
+    function loadState(){
+      try{
+        const raw = localStorage.getItem(LS_KEY);
+        if(!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        return { ...defaultState(), ...parsed };
+      }catch(e){
+        return defaultState();
+      }
+    }
+    function saveState(){
+      localStorage.setItem(LS_KEY, JSON.stringify(state, null, 2));
+    }
+
+    let state = loadState();
+
+    /***********************
+     * DOM helpers
+     ***********************/
+    const $ = (id) => document.getElementById(id);
+    const el = (tag, cls="", html="") => {
+      const n = document.createElement(tag);
+      if(cls) n.className = cls;
+      if(html !== "") n.innerHTML = html;
+      return n;
+    };
+
+    /***********************
+     * UI: Top bar
+     ***********************/
+    $("todayLabel").textContent = todayISO();
+
+    $("btnReset").onclick = () => {
+      if(confirm("Hammasini o‘chirib, boshidan boshlaymizmi?")){
+        state = defaultState();
+        saveState();
+        renderAll();
+        sync3DFromState();
+      }
+    };
+
+    $("btnExport").onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], {type:"application/json"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `lifetwin-export-${todayISO()}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+
+    $("btnImport").onclick = () => $("importFile").click();
+    $("importFile").addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if(!f) return;
+      try{
+        const txt = await f.text();
+        const imported = JSON.parse(txt);
+        state = { ...defaultState(), ...imported };
+        saveState();
+        renderAll();
+        sync3DFromState();
+      }catch(err){
+        alert("Import xato: JSON noto‘g‘ri.");
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    /***********************
+     * Scores UI
+     ***********************/
+    const AREA_META = [
+      { key:"WORK", label:"Work", icon:"💼" },
+      { key:"HEALTH", label:"Health", icon:"❤️" },
+      { key:"LEARNING", label:"Learning", icon:"📚" },
+      { key:"FINANCE", label:"Finance", icon:"💰" },
+    ];
+
+    function renderScoreSliders(){
+      const wrap = $("scoreSliders");
+      wrap.innerHTML = "";
+      AREA_META.forEach(a=>{
+        const card = el("div","glass2 p-3");
+        const top = el("div","flex items-center justify-between gap-2");
+        top.appendChild(el("div","text-sm font-semibold", `${a.icon} ${a.label}`));
+        const val = el("div","badge", `${state.lifeAreas[a.key].score}`);
+        top.appendChild(val);
+
+        const range = el("input","range w-full mt-3");
+        range.type="range"; range.min="0"; range.max="100"; range.step="1";
+        range.value = state.lifeAreas[a.key].score;
+
+        range.oninput = () => {
+          const v = Number(range.value);
+          state.lifeAreas[a.key].score = v;
+          val.textContent = v;
+          renderAreaKpis();
+          sync3DFromState();
+        };
+
+        const goal = el("input","w-full mt-3 px-3 py-2 rounded-xl bg-white/5 border border-white/15 outline-none focus:border-white/30 text-sm");
+        goal.value = state.lifeAreas[a.key].goal || "";
+        goal.placeholder = "Goal (ixtiyoriy)";
+
+        goal.onchange = () => {
+          state.lifeAreas[a.key].goal = goal.value.trim();
+          saveState();
+        };
+
+        card.appendChild(top);
+        card.appendChild(range);
+        card.appendChild(goal);
+
+        wrap.appendChild(card);
+      });
+    }
+
+    $("btnAutoBalance").onclick = () => {
+      // Simple: keep average around 55, raise lowest, reduce highest slightly
+      const scores = AREA_META.map(a=>state.lifeAreas[a.key].score);
+      const avg = scores.reduce((s,x)=>s+x,0)/scores.length;
+
+      // if avg too low, add +5 to all; if too high, -5
+      const delta = avg < 50 ? +5 : (avg > 65 ? -5 : 0);
+      AREA_META.forEach(a=>{
+        state.lifeAreas[a.key].score = Math.max(0, Math.min(100, state.lifeAreas[a.key].score + delta));
+      });
+
+      // mild smoothing
+      const arr = AREA_META.map(a=>state.lifeAreas[a.key].score);
+      const max = Math.max(...arr), min = Math.min(...arr);
+      AREA_META.forEach(a=>{
+        let v = state.lifeAreas[a.key].score;
+        if(v===max) v -= 3;
+        if(v===min) v += 3;
+        state.lifeAreas[a.key].score = Math.max(0, Math.min(100, v));
+      });
+
+      saveState();
+      renderScoreSliders();
+      renderAreaKpis();
+      sync3DFromState();
+    };
+
+    $("btnSaveScores").onclick = () => {
+      saveState();
+      toast("Scores saved ✅");
+    };
+
+    function renderAreaKpis(){
+      const wrap = $("areaKpis");
+      wrap.innerHTML = "";
+      AREA_META.forEach(a=>{
+        const sc = state.lifeAreas[a.key].score;
+        const goal = state.lifeAreas[a.key].goal || "—";
+        const card = el("div","kpi");
+        card.appendChild(el("div","text-sm font-semibold", `${a.icon} ${a.label}`));
+        card.appendChild(el("div","text-2xl font-semibold mt-1", `${sc}`));
+        card.appendChild(el("div","tiny mt-1", `Goal: ${escapeHtml(goal)}`));
+        wrap.appendChild(card);
+      });
+    }
+
+    /***********************
+     * Check-in UI
+     ***********************/
+    function getTodayCheckin(){
+      const t = todayISO();
+      return state.checkIns.find(c=>c.date===t) || null;
+    }
+
+    function renderCheckin(){
+      const c = getTodayCheckin();
+      const mood = c?.mood ?? 6;
+      const energy = c?.energy ?? 6;
+      const stress = c?.stress ?? 5;
+      const note = c?.note ?? "";
+
+      $("moodRange").value = mood; $("moodVal").textContent = mood;
+      $("energyRange").value = energy; $("energyVal").textContent = energy;
+      $("stressRange").value = stress; $("stressVal").textContent = stress;
+      $("noteInput").value = note;
+
+      updateKpiBadges(mood, energy, stress);
+      updateNudge(mood, energy, stress);
+    }
+
+    ["moodRange","energyRange","stressRange"].forEach(id=>{
+      $(id).addEventListener("input", ()=>{
+        $("moodVal").textContent = $("moodRange").value;
+        $("energyVal").textContent = $("energyRange").value;
+        $("stressVal").textContent = $("stressRange").value;
+        updateKpiBadges(
+          Number($("moodRange").value),
+          Number($("energyRange").value),
+          Number($("stressRange").value)
+        );
+        updateNudge(
+          Number($("moodRange").value),
+          Number($("energyRange").value),
+          Number($("stressRange").value)
+        );
+      });
+    });
+
+    $("btnSaveCheckin").onclick = () => {
+      const t = todayISO();
+      const mood = Number($("moodRange").value);
+      const energy = Number($("energyRange").value);
+      const stress = Number($("stressRange").value);
+      const note = $("noteInput").value.trim();
+
+      const idx = state.checkIns.findIndex(c=>c.date===t);
+      const obj = { date:t, mood, energy, stress, note };
+      if(idx>=0) state.checkIns[idx]=obj; else state.checkIns.push(obj);
+
+      // keep only last 60
+      state.checkIns.sort((a,b)=>a.date.localeCompare(b.date));
+      if(state.checkIns.length>60) state.checkIns = state.checkIns.slice(-60);
+
+      saveState();
+      toast("Check-in saved ✅");
+      renderTrend();
+      renderPrediction();
+      sync3DFromState();
+    };
+
+    function updateKpiBadges(mood, energy, stress){
+      $("kpiMood").textContent = `Mood: ${mood}/10`;
+      $("kpiEnergy").textContent = `Energy: ${energy}/10`;
+      $("kpiStress").textContent = `Stress: ${stress}/10`;
+    }
+
+    function updateNudge(mood, energy, stress){
+      let msg = "AI: Bugun fokusni kichik, real qadamlar bilan qilamiz.";
+      if(stress>=8) msg = "AI: Stress baland. Bugun tasklarni yengillashtirib, HEALTH’ga ustunlik beramiz.";
+      else if(energy<=3) msg = "AI: Energy past. 15–20 daqiqalik qisqa bloklar + dam olish.";
+      else if(mood<=3) msg = "AI: Mood past. Oson wins: tartib + kichik yurish + bitta vazifa.";
+      else if(mood>=8 && energy>=7) msg = "AI: Zo‘r holat! Bugun WORK/LEARNING’da deep-focus uchun vaqt ajratamiz.";
+      $("aiNudge").textContent = msg;
+    }
+
+    /***********************
+     * Plan generator (Offline AI-like)
+     ***********************/
+    function getTodayPlan(){
+      return state.planByDate[todayISO()] || null;
+    }
+
+    function setTodayPlan(plan){
+      state.planByDate[todayISO()] = plan;
+      saveState();
+    }
+
+    function computePriorities(mood, energy, stress){
+      // returns weights for areas
+      // base on low area scores + wellness conditions
+      const s = state.lifeAreas;
+      const lowAreas = [
+        {t:"WORK", v:s.WORK.score},
+        {t:"HEALTH", v:s.HEALTH.score},
+        {t:"LEARNING", v:s.LEARNING.score},
+        {t:"FINANCE", v:s.FINANCE.score},
+      ].sort((a,b)=>a.v-b.v);
+
+      const w = { WORK:1, HEALTH:1, LEARNING:1, FINANCE:1 };
+
+      // boost lowest two
+      w[lowAreas[0].t]+=1.2;
+      w[lowAreas[1].t]+=0.8;
+
+      // stress high => HEALTH boost, WORK reduce
+      if(stress>=8){ w.HEALTH+=1.5; w.WORK-=0.6; w.LEARNING-=0.2; }
+      // energy low => HEALTH + FINANCE small tasks
+      if(energy<=3){ w.HEALTH+=1.0; w.WORK-=0.5; w.LEARNING-=0.5; w.FINANCE+=0.2; }
+      // mood high => WORK/LEARNING boost
+      if(mood>=8 && energy>=6){ w.WORK+=1.0; w.LEARNING+=0.8; }
+      // mood very low => HEALTH + FINANCE organizing
+      if(mood<=3){ w.HEALTH+=1.2; w.FINANCE+=0.5; w.WORK-=0.4; }
+
+      // clamp
+      for(const k of Object.keys(w)){
+        w[k] = Math.max(0.2, Math.min(3.5, w[k]));
+      }
+      return w;
+    }
+
+    function pickTasks(weights, mood, energy, stress){
+      // total minutes <= 120
+      // must include 1 HEALTH item
+      const templates = {
+        WORK: [
+          {title:"Deep focus: 25 min bitta muhim task", minutes:25},
+          {title:"Inbox/Chat/Email: 10 min tozalash", minutes:10},
+          {title:"Reja: ertangi 3 ta prioritetni yozish", minutes:10},
+          {title:"1 kichik deliverable: 20 min", minutes:20},
+        ],
+        HEALTH: [
+          {title:"Yurish / stretching: 15–20 min", minutes:20},
+          {title:"Suv + nafas mashqi: 8 min", minutes:8},
+          {title:"Telefon off: 10 min dam", minutes:10},
+          {title:"Yengil mashq: 12 min", minutes:12},
+        ],
+        LEARNING: [
+          {title:"Pomodoro: 25 min o‘qish / kurs", minutes:25},
+          {title:"Konspekt: 10 min qayd", minutes:10},
+          {title:"Practice: 15 min masala", minutes:15},
+          {title:"Review: 12 min qaytarish", minutes:12},
+        ],
+        FINANCE: [
+          {title:"Sarflarni yozish: 8 min", minutes:8},
+          {title:"Tejash: 10 min reja", minutes:10},
+          {title:"Keraksiz subscription tekshirish: 10 min", minutes:10},
+          {title:"1 xarajatni qisqartirish qarori: 6 min", minutes:6},
+        ]
+      };
+
+      // decide total minutes based on energy/stress
+      let budget = 120;
+      if(energy<=3) budget = 70;
+      if(stress>=8) budget = Math.min(budget, 80);
+
+      // build a ranked list by area weight and low score
+      const areas = AREA_META.map(a=>a.key).sort((a,b)=>weights[b]-weights[a]);
+
+      const items = [];
+      const used = new Set();
+      let usedMin = 0;
+
+      function add(areaKey){
+        const list = templates[areaKey];
+        // pick the first not used title
+        const pick = list.find(t=>!used.has(areaKey+"::"+t.title)) || list[0];
+        const minutes = pick.minutes;
+        if(usedMin + minutes > budget) return false;
+        items.push({
+          title: pick.title,
+          areaType: areaKey,
+          minutes,
+          priority: areaKey==="HEALTH" ? 1 : (areaKey==="WORK" ? 1 : 2),
+          done: false
+        });
+        used.add(areaKey+"::"+pick.title);
+        usedMin += minutes;
+        return true;
+      }
+
+      // must include HEALTH
+      add("HEALTH");
+
+      // fill with top areas
+      for(let round=0; round<6; round++){
+        for(const a of areas){
+          if(items.length>=6) break;
+          // prefer smaller tasks if energy low
+          if(energy<=3 && (a==="WORK" || a==="LEARNING") && round>1) continue;
+          add(a);
+        }
+        if(items.length>=6) break;
+      }
+
+      // trim to max 6 items
+      items.splice(6);
+
+      // adjust priority by stress
+      items.forEach(it=>{
+        if(stress>=8 && it.areaType==="WORK") it.priority = 3;
+        if(stress>=8 && it.areaType==="HEALTH") it.priority = 1;
+        if(energy<=3 && it.minutes>20) it.minutes = 15;
+      });
+
+      // ensure total <= budget
+      let total = items.reduce((s,x)=>s+x.minutes,0);
+      while(total>budget && items.length>3){
+        items.pop();
+        total = items.reduce((s,x)=>s+x.minutes,0);
+      }
+
+      return { items, budget, total };
+    }
+
+    function genSummary(mood, energy, stress, total){
+      if(stress>=8) return `Bugun stress baland. Rejani yengil qilamiz: HEALTH first, qolganini kichik bloklar (${total} min).`;
+      if(energy<=3) return `Energy past. 10–15 daqiqalik qisqa fokus bloklar + dam olish (${total} min).`;
+      if(mood>=8 && energy>=7) return `Zo‘r holat! Bugun WORK/LEARNING’da deep-focus, HEALTH ham unutilmaydi (${total} min).`;
+      return `Balans rejasi: past bo‘limlarni ko‘tarish + bitta muhim fokus (${total} min).`;
+    }
+
+    $("btnGeneratePlan").onclick = () => {
+      const c = getTodayCheckin() || { mood:6, energy:6, stress:5, note:"" };
+      const weights = computePriorities(c.mood, c.energy, c.stress);
+      const picked = pickTasks(weights, c.mood, c.energy, c.stress);
+      const summary = genSummary(c.mood, c.energy, c.stress, picked.total);
+
+      const plan = { summary, items: picked.items };
+      setTodayPlan(plan);
+      renderPlan();
+      renderPrediction();
+      toast("Plan generated ⚡");
+    };
+
+    $("btnClearPlan").onclick = () => {
+      delete state.planByDate[todayISO()];
+      saveState();
+      renderPlan();
+    };
+
+    function renderPlan(){
+      const plan = getTodayPlan();
+      $("planSummary").textContent = plan?.summary || "Hali reja yo‘q. Generate bosing.";
+
+      const wrap = $("planItems");
+      wrap.innerHTML = "";
+
+      if(!plan){
+        wrap.appendChild(el("div","tiny","—"));
+        return;
+      }
+
+      plan.items.forEach((it, idx)=>{
+        const row = el("div","glass2 p-3 flex items-start justify-between gap-3");
+        const left = el("div","");
+        const top = el("div","flex items-center gap-2 flex-wrap");
+        top.appendChild(el("div","text-sm font-semibold",
+          `${AREA_META.find(a=>a.key===it.areaType)?.icon || "•"} ${escapeHtml(it.title)}`
+        ));
+        const pr = it.priority===1 ? "High" : (it.priority===2 ? "Med" : "Low");
+        top.appendChild(el("span","badge", `${pr}`));
+        top.appendChild(el("span","badge", `${it.minutes} min`));
+        left.appendChild(top);
+
+        left.appendChild(el("div","tiny mt-1", `Area: ${it.areaType}`));
+
+        const right = el("div","flex items-center gap-2");
+        const btnDone = el("button","btn px-3 py-2 rounded-xl text-sm", it.done ? "✅ Done" : "Mark done");
+        btnDone.onclick = () => {
+          it.done = !it.done;
+          setTodayPlan(plan);
+          renderPlan();
+        };
+
+        const btnDel = el("button","btn px-3 py-2 rounded-xl text-sm","🗑");
+        btnDel.onclick = () => {
+          plan.items.splice(idx,1);
+          setTodayPlan(plan);
+          renderPlan();
+        };
+
+        right.appendChild(btnDone);
+        right.appendChild(btnDel);
+
+        row.appendChild(left);
+        row.appendChild(right);
+
+        wrap.appendChild(row);
+      });
+    }
+
+    $("btnAddMemory").onclick = () => {
+      const plan = getTodayPlan();
+      if(!plan){ toast("Avval plan generatsiya qiling."); return; }
+      const c = getTodayCheckin();
+      const note = c?.note ? ` | note: ${c.note}` : "";
+      const text = `[${todayISO()}] Plan: ${plan.summary}${note}`;
+      state.memory.unshift({ ts: Date.now(), kind:"plan", text });
+      state.memory = state.memory.slice(0, 50);
+      saveState();
+      renderMemory();
+      toast("Saved to memory ✅");
+    };
+
+    $("btnClearMemory").onclick = () => {
+      if(confirm("Memory’ni tozalaymizmi?")){
+        state.memory = [];
+        saveState();
+        renderMemory();
+      }
+    };
+
+    function renderMemory(){
+      const wrap = $("memoryList");
+      wrap.innerHTML = "";
+      const list = state.memory.slice(0,10);
+      if(list.length===0){
+        wrap.appendChild(el("div","tiny","Hali memory yo‘q."));
+        return;
+      }
+      list.forEach(m=>{
+        const dt = new Date(m.ts);
+        const card = el("div","glass2 p-3");
+        card.appendChild(el("div","tiny", `${dt.toLocaleString()} • ${m.kind}`));
+        card.appendChild(el("div","text-sm mt-1", escapeHtml(m.text)));
+        wrap.appendChild(card);
+      });
+    }
+
+    /***********************
+     * Prediction Lite
+     ***********************/
+    function renderPrediction(){
+      const last7 = state.checkIns.slice(-7);
+      if(last7.length<3){
+        $("predictionText").textContent = "Prognoz uchun kamida 3 ta check-in kerak.";
+        return;
+      }
+      const avg = (k)=> last7.reduce((s,x)=>s+Number(x[k]||0),0)/last7.length;
+      const mood = avg("mood"), energy = avg("energy"), stress = avg("stress");
+
+      let txt = `So‘nggi ${last7.length} kun o‘rtachasi: mood ${mood.toFixed(1)}, energy ${energy.toFixed(1)}, stress ${stress.toFixed(1)}. `;
+      if(stress>=7.5) txt += "Risk: burnout. Tavsiya: HEALTH’ni ko‘paytirish, WORK tasklarni qisqartirish.";
+      else if(energy<=4) txt += "Energy past trend. Tavsiya: uyqu + yengil rejalar + qisqa fokus bloklar.";
+      else if(mood>=7.5 && energy>=6.5) txt += "Holat yaxshi trend. Tavsiya: WORK/LEARNING’da 1 ta katta maqsadni bosqichma-bosqich bajaring.";
+      else txt += "Balans trend. Tavsiya: eng past score bo‘limga 20–30 min qo‘shing.";
+
+      $("predictionText").textContent = txt;
+    }
+
+    /***********************
+     * Trend chart (Canvas 2D)
+     ***********************/
+    function renderTrend(){
+      const canvas = $("trendCanvas");
+      const ctx = canvas.getContext("2d");
+
+      // device pixel ratio
+      const dpr = window.devicePixelRatio || 1;
+      const cssW = canvas.clientWidth || 900;
+      const cssH = 220;
+      canvas.width = Math.floor(cssW * dpr);
+      canvas.height = Math.floor(cssH * dpr);
+      ctx.scale(dpr, dpr);
+
+      // background
+      ctx.clearRect(0,0,cssW,cssH);
+      ctx.fillStyle = "rgba(255,255,255,0.04)";
+      roundRect(ctx, 0, 0, cssW, cssH, 14, true, false);
+
+      const data = state.checkIns.slice(-7);
+      if(data.length===0){
+        ctx.fillStyle = "rgba(255,255,255,0.65)";
+        ctx.font = "14px system-ui";
+        ctx.fillText("Hali check-in yo‘q. Check-in saqlang, trend chiziladi.", 16, 36);
+        return;
+      }
+
+      const pad = 18;
+      const w = cssW - pad*2;
+      const h = cssH - pad*2;
+
+      // axes
+      ctx.strokeStyle = "rgba(255,255,255,0.12)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pad, pad);
+      ctx.lineTo(pad, pad+h);
+      ctx.lineTo(pad+w, pad+h);
+      ctx.stroke();
+
+      // helper to map value 1..10 to y
+      const yMap = (v)=> pad + h - ((v-1)/9)*h;
+      const xMap = (i)=> pad + (i/(Math.max(1,data.length-1)))*w;
+
+      // draw 3 lines: mood, energy, stress
+      drawLine(ctx, data.map((d,i)=>({x:xMap(i), y:yMap(d.mood||1)})), "rgba(255,255,255,0.85)");
+      drawLine(ctx, data.map((d,i)=>({x:xMap(i), y:yMap(d.energy||1)})), "rgba(255,255,255,0.55)");
+      drawLine(ctx, data.map((d,i)=>({x:xMap(i), y:yMap(d.stress||1)})), "rgba(255,255,255,0.35)");
+
+      // labels
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      ctx.font = "12px system-ui";
+      ctx.fillText("Mood (bright)", pad, 14);
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.fillText("Energy", pad+110, 14);
+      ctx.fillStyle = "rgba(255,255,255,0.40)";
+      ctx.fillText("Stress", pad+170, 14);
+
+      // x labels
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      data.forEach((d,i)=>{
+        const x = xMap(i);
+        const label = d.date.slice(5);
+        ctx.fillText(label, x-14, pad+h+16);
+      });
+    }
+
+    function drawLine(ctx, pts, stroke){
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      pts.forEach((p,i)=>{
+        if(i===0) ctx.moveTo(p.x,p.y);
+        else ctx.lineTo(p.x,p.y);
+      });
+      ctx.stroke();
+      // dots
+      ctx.fillStyle = stroke;
+      pts.forEach(p=>{
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,3,0,Math.PI*2);
+        ctx.fill();
+      });
+    }
+
+    function roundRect(ctx, x, y, w, h, r, fill, stroke){
+      if (w < 2*r) r = w/2;
+      if (h < 2*r) r = h/2;
+      ctx.beginPath();
+      ctx.moveTo(x+r, y);
+      ctx.arcTo(x+w, y,   x+w, y+h, r);
+      ctx.arcTo(x+w, y+h, x,   y+h, r);
+      ctx.arcTo(x,   y+h, x,   y,   r);
+      ctx.arcTo(x,   y,   x+w, y,   r);
+      ctx.closePath();
+      if(fill) ctx.fill();
+      if(stroke) ctx.stroke();
+    }
+
+    /***********************
+     * Voice input (Web Speech API)
+     ***********************/
+    let recognition = null;
+    let listening = false;
+
+    function setupVoice(){
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if(!SpeechRecognition){
+        $("voiceStatus").textContent = "Voice: unsupported (browser)";
+        $("btnVoice").disabled = true;
+        $("btnVoice").classList.add("opacity-50");
+        return;
+      }
+      recognition = new SpeechRecognition();
+      recognition.lang = "uz-UZ"; // agar ishlamasa en-US ga o'zgartiring
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      recognition.onstart = ()=> {
+        listening = true;
+        $("voiceStatus").textContent = "Voice: listening…";
+        $("btnVoice").textContent = "⏹ Stop";
+      };
+
+      recognition.onend = ()=> {
+        listening = false;
+        $("voiceStatus").textContent = "Voice: off";
+        $("btnVoice").textContent = "🎙 Voice";
+      };
+
+      recognition.onerror = (e)=> {
+        $("voiceStatus").textContent = "Voice error: " + e.error;
+      };
+
+      recognition.onresult = (event)=> {
+        let finalTxt = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if(event.results[i].isFinal) finalTxt += transcript;
+        }
+        if(finalTxt){
+          const cur = $("noteInput").value.trim();
+          $("noteInput").value = (cur ? cur + " " : "") + finalTxt.trim();
+        }
+      };
+
+      $("btnVoice").onclick = () => {
+        if(!recognition) return;
+        if(listening) recognition.stop();
+        else recognition.start();
+      };
+    }
+
+    /***********************
+     * 3D Scene (Three.js)
+     ***********************/
+    let scene, camera, renderer, controls;
+    let raycaster, mouse;
+    const meshesByArea = {}; // key -> mesh
+    let selectedArea = null;
+
+    function init3D(){
+      const canvas = $("threeCanvas");
+      const wrap = $("threeWrap");
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.Fog(0x0b1220, 8, 22);
+
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+
+      camera = new THREE.PerspectiveCamera(50, w/h, 0.1, 100);
+      camera.position.set(0, 5.6, 10);
+
+      renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h, false);
+
+      // lights
+      const amb = new THREE.AmbientLight(0xffffff, 0.75);
+      scene.add(amb);
+      const dir = new THREE.DirectionalLight(0xffffff, 1.2);
+      dir.position.set(6, 10, 6);
+      scene.add(dir);
+
+      // floor
+      const floorGeo = new THREE.PlaneGeometry(30, 30);
+      const floorMat = new THREE.MeshStandardMaterial({ color: 0x0f1a2e, metalness:0.1, roughness:0.9 });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI/2;
+      floor.position.y = 0;
+      scene.add(floor);
+
+      // subtle grid
+      const grid = new THREE.GridHelper(30, 30, 0xffffff, 0xffffff);
+      grid.material.opacity = 0.10;
+      grid.material.transparent = true;
+      scene.add(grid);
+
+      // controls
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enablePan = false;
+      controls.minDistance = 6;
+      controls.maxDistance = 16;
+      controls.maxPolarAngle = Math.PI/2.1;
+
+      // raycaster
+      raycaster = new THREE.Raycaster();
+      mouse = new THREE.Vector2();
+
+      // create 4 blocks
+      const positions = {
+        WORK:   new THREE.Vector3(-3, 0, 0),
+        HEALTH: new THREE.Vector3(-1, 0, 0),
+        LEARNING:new THREE.Vector3(1, 0, 0),
+        FINANCE:new THREE.Vector3(3, 0, 0),
+      };
+
+      AREA_META.forEach(a=>{
+        const geo = new THREE.BoxGeometry(1, 1, 1);
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          metalness: 0.15,
+          roughness: 0.55,
+          transparent: true,
+          opacity: 0.95
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(positions[a.key]);
+        mesh.userData.areaKey = a.key;
+        scene.add(mesh);
+        meshesByArea[a.key] = mesh;
+      });
+
+      // click handler
+      renderer.domElement.addEventListener("pointerdown", onPointerDown);
+
+      // resize
+      window.addEventListener("resize", ()=>{
+        const w2 = wrap.clientWidth;
+        const h2 = wrap.clientHeight;
+        camera.aspect = w2/h2;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w2, h2, false);
+      });
+
+      animate();
+      sync3DFromState();
+    }
+
+    function onPointerDown(event){
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -(((event.clientY - rect.top) / rect.height) * 2 - 1);
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(Object.values(meshesByArea));
+      if(intersects.length){
+        const hit = intersects[0].object;
+        selectArea(hit.userData.areaKey);
+      }
+    }
+
+    function selectArea(areaKey){
+      selectedArea = areaKey;
+      const meta = AREA_META.find(a=>a.key===areaKey);
+      const sc = state.lifeAreas[areaKey].score;
+      $("selectedTitle").textContent = `${meta.icon} ${meta.label} — ${sc}/100`;
+      $("selectedHint").textContent = `Goal: ${state.lifeAreas[areaKey].goal || "—"}`;
+      // visual highlight
+      Object.entries(meshesByArea).forEach(([k,m])=>{
+        m.material.opacity = (k===areaKey) ? 1.0 : 0.55;
+      });
+    }
+
+    function sync3DFromState(){
+      // height map: 0..100 => 0.3..2.8
+      AREA_META.forEach(a=>{
+        const sc = state.lifeAreas[a.key].score;
+        const h = 0.3 + (sc/100)*2.5;
+        const mesh = meshesByArea[a.key];
+        if(!mesh) return;
+
+        mesh.scale.y = h;        // since original height=1
+        mesh.position.y = h/2;   // lift so it sits on floor
+
+        // slight color shift by score (simple grayscale)
+        const v = Math.floor(160 + (sc/100)*95); // 160..255
+        mesh.material.color.setRGB(v/255, v/255, v/255);
+      });
+
+      // auto select first time
+      if(!selectedArea){
+        selectArea("WORK");
+      } else {
+        selectArea(selectedArea);
+      }
+    }
+
+    function animate(){
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    /***********************
+     * Toast
+     ***********************/
+    let toastTimer = null;
+    function toast(msg){
+      const t = document.getElementById("toast");
+      if(!t){
+        const div = document.createElement("div");
+        div.id = "toast";
+        div.className = "fixed bottom-5 left-1/2 -translate-x-1/2 glass px-4 py-2 text-sm z-50";
+        div.textContent = msg;
+        document.body.appendChild(div);
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(()=>div.remove(), 1800);
+      } else {
+        t.textContent = msg;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(()=>t.remove(), 1800);
+      }
+    }
+
+    function escapeHtml(str){
+      return String(str)
+        .replaceAll("&","&amp;")
+        .replaceAll("<","&lt;")
+        .replaceAll(">","&gt;")
+        .replaceAll('"',"&quot;")
+        .replaceAll("'","&#039;");
+    }
+
+    /***********************
+     * Render all
+     ***********************/
+    function renderAll(){
+      $("profileNameBadge").textContent = `User: ${state.profile?.name || "Ahror"}`;
+      renderScoreSliders();
+      renderAreaKpis();
+      renderCheckin();
+      renderPlan();
+      renderMemory();
+      renderTrend();
+      renderPrediction();
+    }
+
+    /***********************
+     * Boot
+     ***********************/
+    setupVoice();
+    renderAll();
+    init3D();
+
+    // first-time kpi if no checkin
+    const c0 = getTodayCheckin();
+    updateKpiBadges(c0?.mood ?? 6, c0?.energy ?? 6, c0?.stress ?? 5);
+    updateNudge(c0?.mood ?? 6, c0?.energy ?? 6, c0?.stress ?? 5);
+
+  </script>
+</body>
+</html>
